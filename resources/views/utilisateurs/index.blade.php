@@ -6,22 +6,22 @@
     </x-slot>
 
     <div class="py-6 max-w-5xl mx-auto">
-        <table class="w-full bg-white border">
+        <table class="w-full mt-4 bg-white rounded-lg shadow-md overflow-hidden">
             <thead>
-            <tr class="bg-gray-100 text-left">
-                <th class="p-2">Nom</th>
-                <th class="p-2">Email</th>
-                <th class="p-2">Rôle actuel</th>
-                <th class="p-2">Changer le rôle</th>
+            <tr class="bg-green-700 text-white text-left">
+                <th class="p-3">Nom</th>
+                <th class="p-3">Email</th>
+                <th class="p-3">Rôle actuel</th>
+                <th class="p-3">Changer le rôle</th>
             </tr>
             </thead>
             <tbody>
             @foreach ($utilisateurs as $utilisateur)
-                <tr class="border-t">
-                    <td class="p-2">{{ $utilisateur->name }}</td>
-                    <td class="p-2">{{ $utilisateur->email }}</td>
-                    <td class="p-2">{{ $utilisateur->role }}</td>
-                    <td class="p-2">
+                <tr class="border-t hover:bg-green-50 transition-colors duration-150">
+                    <td class="p-3">{{ $utilisateur->name }}</td>
+                    <td class="p-3">{{ $utilisateur->email }}</td>
+                    <td class="p-3">{{ $utilisateur->role }}</td>
+                    <td class="p-3">
                         <form method="POST" action="{{ route('utilisateurs.updateRole', $utilisateur) }}" class="flex gap-2">
                             @csrf
                             @method('PATCH')
