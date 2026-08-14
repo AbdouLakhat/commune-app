@@ -1,58 +1,241 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SenCommune
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Application web de cartographie communale — projet d'examen L3 MIAGE (Développement Web).
 
-## About Laravel
+Elle permet aux agents d'une commune de visualiser, dessiner et analyser le territoire communal (zones, équipements publics), et aux citoyens de consulter la carte et de créer des signalements.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Sommaire
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- [Partie A — Conception](#partie-a--conception)
+- [Contraintes techniques respectées](#contraintes-techniques-respectées)
+- [Installation](#installation)
+- [Comptes de test](#comptes-de-test)
+- [Fonctionnalités par partie du sujet](#fonctionnalités-par-partie-du-sujet)
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Partie A — Conception
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 1. Modèle de données
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+**Zone**
 
-## Agentic Development
+| Attribut | Type | Remarque |
+|---|---|---|
+| id | integer (PK) | |
+| nom | string | |
+| type | string | sert au style de la carte (couleur par type) |
+| description | text | optionnel |
+| geometrie | text | GeoJSON — Polygon |
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+**Equipement**
+
+| Attribut | Type | Remarque |
+|---|---|---|
+| id | integer (PK) | |
+| nom | string | |
+| categorie | string | |
+| geometrie | text | GeoJSON — Point |
+| photo | string | chemin du fichier, optionnel |
+
+**Signalement**
+
+| Attribut | Type | Remarque |
+|---|---|---|
+| id | integer (PK) | |
+| description | text | |
+| categorie | string | |
+| geometrie | text | GeoJSON — Point |
+| photo | string | chemin du fichier, optionnel |
+| statut | string | « en attente » par défaut, puis « traité », « clôturé » |
+| utilisateur_id | integer (FK → users) | auteur du signalement |
+
+**Utilisateur** (table `users` de Laravel, étendue)
+
+| Attribut | Type | Remarque |
+|---|---|---|
+| id | integer (PK) | |
+| name | string | |
+| email | string | identifiant de connexion |
+| password | string | haché |
+| telephone | string | optionnel |
+| role | string | « citoyen » par défaut, sinon « agent » ou « admin » |
+
+**Historique**
+
+| Attribut | Type | Remarque |
+|---|---|---|
+| id | integer (PK) | |
+| type_objet | string | « Zone », « Equipement » ou « Signalement » |
+| id_objet | integer | identifiant de l'objet concerné |
+| action | string | création / modification / suppression |
+| utilisateur_id | integer (FK → users) | auteur de l'action |
+| created_at | datetime | date de l'action |
+
+**Relations**
+
+- Un utilisateur crée 0..\* signalements (`Signalement` → `User`)
+- Un utilisateur est concerné par 0..\* entrées d'historique (`Historique` → `User`)
+
+Le lien Équipement → Zone a été volontairement écarté : il n'est pas demandé par le sujet et
+nécessiterait un test « point dans polygone », c'est-à-dire un calcul spatial côté serveur, interdit ici.
+
+### 2. Justification du type de champ pour la géométrie
+
+Nous stockons la géométrie de nos entités (Zone, Équipement, Signalement) sous forme de texte au
+format GeoJSON, et non avec une extension spatiale comme PostGIS, pour trois raisons.
+
+D'abord, le sujet interdit l'usage d'une extension spatiale.
+
+Ensuite, toute la logique géographique (affichage, dessin, calculs) est assurée côté navigateur par
+Leaflet.js, et non par le serveur : la base de données n'a donc pas besoin de comprendre ces
+géométries, elle doit juste les stocker.
+
+Enfin, le GeoJSON est le format natif de Leaflet.js : le contrôleur récupère le texte en base et le
+transmet tel quel à la vue, qui l'injecte directement pour que Leaflet l'affiche, sans conversion
+nécessaire.
+
+### 3. Schéma
+
+Le diagramme de classes UML se trouve dans `docs/diagramme-de-classe.png`.
+
+---
+
+## Contraintes techniques respectées
+
+- Laravel en architecture Blade classique — **aucune API REST**, aucun fichier `routes/api.php`
+- Les données sont récupérées par le contrôleur et **injectées dans la page au chargement**
+  (via `@json(...)`), sans aucune requête réseau après l'affichage initial
+- PostgreSQL standard, **sans extension spatiale**
+- Géométries stockées en texte brut (GeoJSON), non interprétées côté serveur
+- Cartographie assurée uniquement par Leaflet.js et ses plugins
+
+---
+
+## Installation
+
+### Prérequis
+
+- PHP 8.4+
+- Composer
+- Node.js et npm
+- PostgreSQL
+
+### Étapes
 
 ```bash
-composer require laravel/boost --dev
+# 1. Cloner le dépôt
+git clone https://github.com/AbdouLakhat/commune-app.git
+cd commune-app
 
-php artisan boost:install
+# 2. Installer les dépendances
+composer install
+npm install
+
+# 3. Configurer l'environnement
+cp .env.example .env
+php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Créer une base PostgreSQL vide (par exemple `commune_db`), puis renseigner le fichier `.env` :
 
-## Contributing
+```
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=commune_db
+DB_USERNAME=postgres
+DB_PASSWORD=votre_mot_de_passe
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```bash
+# 4. Créer les tables
+php artisan migrate
 
-## Code of Conduct
+# 5. Créer le lien pour l'affichage des photos uploadées
+php artisan storage:link
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+# 6. Compiler les assets
+npm run dev
 
-## Security Vulnerabilities
+# 7. Lancer le serveur (dans un autre terminal)
+php artisan serve
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+L'application est accessible sur `http://127.0.0.1:8000`.
 
-## License
+---
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Comptes de test
+
+Toute inscription via `/register` crée automatiquement un compte avec le rôle **citoyen** —
+c'est volontaire, pour qu'aucun visiteur ne puisse s'attribuer de privilèges.
+
+Pour obtenir un premier **administrateur**, modifier la colonne `role` d'un utilisateur
+directement en base :
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'votre_email';
+```
+
+Cet administrateur peut ensuite promouvoir n'importe quel compte en **agent** ou en **admin**
+depuis la page « Utilisateurs » de l'application.
+
+### Ce que voit chaque rôle
+
+| | Citoyen | Agent | Admin |
+|---|:---:|:---:|:---:|
+| Consulter la carte, les zones, les équipements | oui | oui | oui |
+| Créer / modifier / supprimer zones et équipements | non | oui | oui |
+| Créer un signalement | oui | oui | oui |
+| Voir tous les signalements | non (les siens seulement) | oui | oui |
+| Changer le statut d'un signalement | non | oui | oui |
+| Consulter l'historique | non | non | oui |
+| Gérer les rôles des utilisateurs | non | non | oui |
+
+---
+
+## Fonctionnalités par partie du sujet
+
+### Partie B — Backend Laravel
+
+| Point | État | Où regarder |
+|---|:---:|---|
+| 4. Authentification 3 rôles | fait | Laravel Breeze + colonne `role` sur `users` |
+| 5. Restriction d'accès par rôle | fait | `app/Http/Middleware/CheckRole.php`, `routes/web.php` |
+| 6. CRUD Zone / Équipement / Signalement | fait | `app/Http/Controllers/`, `resources/views/` |
+| 7. Upload de photos | fait | `EquipementController`, `SignalementController` |
+| 8. Page de cartographie | fait | `CarteController` + `resources/views/carte/index.blade.php` |
+| 9. Historique des modifications | fait | `app/Observers/` (déclarés dans `AppServiceProvider`) |
+
+### Partie C — Cartographie de base
+
+| Point | État |
+|---|:---:|
+| 10. Carte centrée sur la commune | fait |
+| 11. Couches distinctes activables | fait (`L.control.layers`) |
+| 12. Style des zones selon le type | fait (fonction `couleurSelonType`) |
+| 13. Popup au clic avec attributs et photo | fait |
+
+### Partie D — Fonctionnalités avancées
+
+| Point | État | Plugin |
+|---|:---:|---|
+| 14. Dessin de géométrie sur la carte | fait | Leaflet.draw |
+| 15. Clustering des signalements | fait | Leaflet.markercluster |
+| 16. Carte de chaleur (heatmap) | fait | Leaflet.heat |
+| 17. Mesure de distance et de surface | fait | Leaflet.draw (`geodesicArea`, `distanceTo`) |
+| 18. Import d'un fichier GeoJSON (bonus) | fait | `FileReader` + `L.geoJSON` |
+
+Les formulaires de création et de modification n'exigent pas de saisir du GeoJSON à la main :
+la géométrie est dessinée directement sur une carte (polygone pour les zones, clic pour les
+points), et convertie automatiquement en GeoJSON dans un champ caché.
+
+Toutes les mesures et l'import de fichier sont exécutés dans le navigateur, sans aucune requête
+vers le serveur.
+
+---
+
+**Auteur** — Abdou Lakhat Seck
